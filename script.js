@@ -595,6 +595,7 @@ async function loadRatings() {
                     }
 
                     await loadRatings();
+                    await loadTierlist();
                     ratingMessage.textContent = "Bewertung gelöscht.";
                     return;
                 }
@@ -775,9 +776,11 @@ loginForm.addEventListener("submit", async (event) => {
         document.getElementById("admin-dashboard").hidden = false;
         await loadCategories();
         await loadUsers();
+        await loadTierlist();
     } else {
         document.getElementById("user-dashboard").hidden = false;
         await loadRatings();
+        await loadTierlist();
     }
 });
 
@@ -937,6 +940,7 @@ refreshButton.addEventListener("click", async () => {
         if (!adminDashboard.hidden) {
             await loadCategories();
             await loadUsers();
+            await loadTierlist();
         } else {
             await loadRatings();
         }
@@ -953,3 +957,97 @@ refreshButton.addEventListener("click", async () => {
         refreshButton.textContent = "↻ Werte aktualisieren";
     }, 1500);
 });
+
+//Tierliste laden
+async function loadTierlist() {
+    const tierlistList = document.getElementById("tierlist-list");
+
+    tierlistList.textContent = "Rangliste wird geladen ...";
+
+    const { data, error } = await supabase.rpc("get_rating_averages");
+
+    if (error) {
+        console.error("Fehler beim Laden der Rangliste:", error);
+        tierlistList.textContent = "Die Rangliste konnte nicht geladen werden.";
+        return;
+    }
+
+    const categories = data
+        .filter(item => item.level === "category")
+        .sort((a, b) => Number(b.average_rating) - Number(a.average_rating));
+
+    tierlistList.replaceChildren();
+
+    if (categories.length === 0) {
+        tierlistList.textContent = "Es gibt noch keine Bewertungen.";
+        return;
+    }
+
+    function createEntry(category, index) {
+        const entry = document.createElement("div");
+        entry.className = "tierlist-entry";
+
+        if (index < 3) {
+            entry.classList.add(`tierlist-top-${index + 1}`);
+        }
+
+        const rank = document.createElement("strong");
+        const medals = ["🥇", "🥈", "🥉"];
+
+        rank.textContent = index < 3
+            ? medals[index] + ` Platz ${index + 1}`
+            : `Platz ${index + 1}`;
+
+        const name = document.createElement("span");
+        name.textContent = category.category_name;
+
+        const rating = document.createElement("strong");
+        rating.textContent =
+            Number(category.average_rating).toLocaleString("de-DE", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+
+        entry.append(rank, name, rating);
+
+        return entry;
+    }
+
+    // Top 3 anzeigen
+    const topThree = document.createElement("div");
+    topThree.className = "tierlist-top";
+
+    categories.slice(0, 3).forEach((category, index) => {
+        topThree.appendChild(createEntry(category, index));
+    });
+
+    tierlistList.appendChild(topThree);
+
+    // Weitere Plätze vorbereiten
+    if (categories.length > 3) {
+        const remaining = document.createElement("div");
+        remaining.className = "tierlist-remaining";
+        remaining.hidden = true;
+
+        categories.slice(3).forEach((category, index) => {
+            remaining.appendChild(
+                createEntry(category, index + 3)
+            );
+        });
+
+        const toggleButton = document.createElement("button");
+        toggleButton.className = "tierlist-toggle";
+        toggleButton.textContent = "⌄ Alle weiteren Plätze anzeigen";
+
+        toggleButton.addEventListener("click", () => {
+            remaining.hidden = !remaining.hidden;
+
+            toggleButton.textContent = remaining.hidden
+                ? "⌄ Alle weiteren Plätze anzeigen"
+                : "⌃ Weitere Plätze ausblenden";
+        });
+
+        tierlistList.appendChild(toggleButton);
+        tierlistList.appendChild(remaining);
+    }
+}

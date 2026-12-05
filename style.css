@@ -797,3 +797,79 @@ button:disabled {
 .category-heading {
     cursor: pointer;
 }
+
+/* Tierlist / Rangliste */
+
+.tierlist-top,
+.tierlist-remaining {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.tierlist-entry {
+    display: grid;
+    grid-template-columns: 105px 1fr auto;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 18px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.tierlist-entry:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.tierlist-entry strong:last-child {
+    color: #2563eb;
+    font-size: 17px;
+}
+
+.tierlist-top-1 {
+    background: #fffbeb;
+    border-color: #fcd34d;
+}
+
+.tierlist-top-2 {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+}
+
+.tierlist-top-3 {
+    background: #fff7ed;
+    border-color: #fdba74;
+}
+
+.tierlist-toggle {
+    width: 100%;
+    margin: 16px 0;
+    padding: 12px;
+    border: 1px solid #dbeafe;
+    border-radius: 10px;
+    background: #eff6ff;
+    color: #2563eb;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.tierlist-toggle:hover {
+    background: #dbeafe;
+}
+
+.tierlist-remaining[hidden] {
+    display: none;
+}
+
+@media (max-width: 500px) {
+    .tierlist-entry {
+        grid-template-columns: 85px 1fr auto;
+        gap: 8px;
+        padding: 13px 10px;
+        font-size: 13px;
+    }
+}
