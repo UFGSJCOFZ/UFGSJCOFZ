@@ -189,6 +189,7 @@ async function loadUsers() {
 
 
 // Ober- und Unterkategorien laden
+
 async function loadCategories() {
     const categoryList = document.getElementById("category-list");
 
@@ -245,13 +246,32 @@ async function loadCategories() {
     }
 
     categories.forEach(category => {
-        // Karte erstellen
         const card = document.createElement("div");
         card.className = "category-card";
 
-        // Überschrift und Löschen-Button
+        // Überschrift
         const headingContainer = document.createElement("div");
         headingContainer.className = "category-heading";
+
+        // Auf- und Zuklapp-Button
+        const toggleButton = document.createElement("button");
+        toggleButton.className = "category-toggle-arrow";
+        toggleButton.textContent =
+            expandedAdminCategoryIds.has(category.id) ? "▼" : "▶";
+
+        toggleButton.addEventListener("click", () => {
+            if (expandedAdminCategoryIds.has(category.id)) {
+                expandedAdminCategoryIds.delete(category.id);
+            } else {
+                expandedAdminCategoryIds.add(category.id);
+            }
+
+            subcategoryPanel.hidden =
+                !expandedAdminCategoryIds.has(category.id);
+
+            toggleButton.textContent =
+                expandedAdminCategoryIds.has(category.id) ? "▼" : "▶";
+        });
 
         const heading = document.createElement("h4");
         heading.textContent = category.name;
@@ -264,6 +284,7 @@ async function loadCategories() {
                 ? `${categoryAverages[category.id].toFixed(2).replace(".", ",")} / 10`
                 : "Noch keine Bewertungen";
 
+        // Oberkategorie löschen
         const deleteButton = document.createElement("button");
         deleteButton.textContent = "Löschen";
         deleteButton.className = "delete-button";
@@ -289,15 +310,21 @@ async function loadCategories() {
                 return;
             }
 
+            expandedAdminCategoryIds.delete(category.id);
             await loadCategories();
         });
 
+        headingContainer.appendChild(toggleButton);
         headingContainer.appendChild(heading);
         headingContainer.appendChild(categoryAverage);
         headingContainer.appendChild(deleteButton);
         card.appendChild(headingContainer);
 
-        // Unterkategorien anzeigen
+        // Aufklappbarer Bereich
+        const subcategoryPanel = document.createElement("div");
+        subcategoryPanel.hidden =
+            !expandedAdminCategoryIds.has(category.id);
+
         const subcategoryList = document.createElement("div");
         subcategoryList.className = "subcategory-list";
 
@@ -315,7 +342,6 @@ async function loadCategories() {
                 const name = document.createElement("span");
                 name.textContent = sub.name;
 
-                // Durchschnitt der Unterkategorie
                 const subAverage = document.createElement("strong");
                 subAverage.className = "admin-subcategory-average";
                 subAverage.textContent =
@@ -323,18 +349,18 @@ async function loadCategories() {
                         ? `${subcategoryAverages[sub.id].toFixed(2).replace(".", ",")} / 10`
                         : "Noch keine Bewertungen";
 
-                const deleteButton = document.createElement("button");
-                deleteButton.textContent = "Löschen";
-                deleteButton.className = "delete-button";
+                const subDeleteButton = document.createElement("button");
+                subDeleteButton.textContent = "Löschen";
+                subDeleteButton.className = "delete-button";
 
-                deleteButton.addEventListener("click", async () => {
+                subDeleteButton.addEventListener("click", async () => {
                     const confirmed = confirm(
                         `Möchtest du die Unterkategorie "${sub.name}" wirklich löschen?\n\nAlle dazugehörigen Bewertungen werden ebenfalls gelöscht!`
                     );
 
                     if (!confirmed) return;
 
-                    deleteButton.disabled = true;
+                    subDeleteButton.disabled = true;
 
                     const { error } = await supabase
                         .from("subcategories")
@@ -344,7 +370,7 @@ async function loadCategories() {
                     if (error) {
                         alert("Fehler beim Löschen.");
                         console.error(error);
-                        deleteButton.disabled = false;
+                        subDeleteButton.disabled = false;
                         return;
                     }
 
@@ -353,25 +379,25 @@ async function loadCategories() {
 
                 item.appendChild(name);
                 item.appendChild(subAverage);
-                item.appendChild(deleteButton);
+                item.appendChild(subDeleteButton);
 
                 subcategoryList.appendChild(item);
             });
         }
 
-        card.appendChild(subcategoryList);
+        subcategoryPanel.appendChild(subcategoryList);
 
-        // Eingabe für neue Unterkategorie
+        // Neue Unterkategorie hinzufügen
         const input = document.createElement("input");
         input.type = "text";
         input.placeholder = "Neue Unterkategorie";
 
-        const button = document.createElement("button");
-        button.textContent = "Hinzufügen";
+        const addButton = document.createElement("button");
+        addButton.textContent = "Hinzufügen";
 
         const message = document.createElement("p");
 
-        button.addEventListener("click", async () => {
+        addButton.addEventListener("click", async () => {
             const name = input.value.trim();
 
             if (!name) {
@@ -379,7 +405,7 @@ async function loadCategories() {
                 return;
             }
 
-            button.disabled = true;
+            addButton.disabled = true;
             message.textContent = "Wird gespeichert ...";
 
             const { error } = await supabase
@@ -389,7 +415,7 @@ async function loadCategories() {
                     name: name
                 });
 
-            button.disabled = false;
+            addButton.disabled = false;
 
             if (error) {
                 message.textContent = error.code === "23505"
@@ -400,19 +426,123 @@ async function loadCategories() {
                 return;
             }
 
+            expandedAdminCategoryIds.add(category.id);
             await loadCategories();
         });
 
-        card.appendChild(input);
-        card.appendChild(button);
-        card.appendChild(message);
+        subcategoryPanel.appendChild(input);
+        subcategoryPanel.appendChild(addButton);
+        subcategoryPanel.appendChild(message);
+
+        // Unterkategorien von einer anderen Oberkategorie übernehmen
+        const copyContainer = document.createElement("div");
+        copyContainer.className = "subcategory-copy-container";
+
+        const copyLabel = document.createElement("p");
+        copyLabel.textContent = "Unterkategorien von anderer Oberkategorie übernehmen:";
+
+        const categorySelect = document.createElement("select");
+
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.textContent = "Vorlage auswählen";
+        categorySelect.appendChild(placeholder);
+
+        categories
+            .filter(otherCategory => otherCategory.id !== category.id)
+            .forEach(otherCategory => {
+                const option = document.createElement("option");
+                option.value = otherCategory.id;
+                option.textContent = otherCategory.name;
+                categorySelect.appendChild(option);
+            });
+
+        const copyButton = document.createElement("button");
+        copyButton.textContent = "Unterkategorien übernehmen";
+        copyButton.disabled = categories.length <= 1;
+
+        const copyMessage = document.createElement("p");
+
+        copyButton.addEventListener("click", async () => {
+            const sourceId = Number(categorySelect.value);
+
+            if (!sourceId) {
+                copyMessage.textContent =
+                    "Bitte zuerst eine Vorlage auswählen.";
+                return;
+            }
+
+            const sourceSubcategories = subcategories.filter(
+                sub => sub.category_id === sourceId
+            );
+
+            if (sourceSubcategories.length === 0) {
+                copyMessage.textContent =
+                    "Die ausgewählte Oberkategorie hat keine Unterkategorien.";
+                return;
+            }
+
+            const existingNames = matchingSubcategories.map(
+                sub => sub.name.toLowerCase()
+            );
+
+            const newSubcategories = sourceSubcategories
+                .filter(sub =>
+                    !existingNames.includes(sub.name.toLowerCase())
+                )
+                .map(sub => ({
+                    category_id: category.id,
+                    name: sub.name
+                }));
+
+            if (newSubcategories.length === 0) {
+                copyMessage.textContent =
+                    "Alle Unterkategorien sind bereits vorhanden.";
+                return;
+            }
+
+            copyButton.disabled = true;
+            copyMessage.textContent = "Unterkategorien werden übernommen ...";
+
+            const { error } = await supabase
+                .from("subcategories")
+                .insert(newSubcategories);
+
+            copyButton.disabled = false;
+
+            if (error) {
+                copyMessage.textContent =
+                    "Fehler beim Übernehmen der Unterkategorien.";
+                console.error(error);
+                return;
+            }
+
+            expandedAdminCategoryIds.add(category.id);
+            await loadCategories();
+
+            alert(
+                `${newSubcategories.length} Unterkategorie(n) erfolgreich übernommen!`
+            );
+        });
+
+        copyContainer.appendChild(copyLabel);
+        copyContainer.appendChild(categorySelect);
+        copyContainer.appendChild(copyButton);
+        copyContainer.appendChild(copyMessage);
+
+        subcategoryPanel.appendChild(copyContainer);
+        card.appendChild(subcategoryPanel);
 
         categoryList.appendChild(card);
     });
 }
 
+
 // Merkt sich, welche Oberkategorien geöffnet sind
 const expandedCategoryIds = new Set();
+
+// Merkt sich, welche Oberkategorien im Admin-Bereich geöffnet sind
+const expandedAdminCategoryIds = new Set();
 
 // Teilnehmer: Bewertungsoberfläche laden
 async function loadRatings() {
