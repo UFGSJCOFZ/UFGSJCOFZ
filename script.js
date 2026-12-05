@@ -923,3 +923,33 @@ passwordForm.addEventListener("submit", async (event) => {
 
     passwordForm.reset();
 });
+
+// Werte aktualisieren
+const refreshButton = document.getElementById("refresh-button");
+
+refreshButton.addEventListener("click", async () => {
+    refreshButton.disabled = true;
+    refreshButton.textContent = "Wird aktualisiert ...";
+
+    try {
+        const adminDashboard = document.getElementById("admin-dashboard");
+
+        if (!adminDashboard.hidden) {
+            await loadCategories();
+            await loadUsers();
+        } else {
+            await loadRatings();
+        }
+
+        refreshButton.textContent = "✓ Aktualisiert";
+
+    } catch (error) {
+        console.error("Fehler beim Aktualisieren:", error);
+        refreshButton.textContent = "Fehler beim Aktualisieren";
+    }
+
+    setTimeout(() => {
+        refreshButton.disabled = false;
+        refreshButton.textContent = "↻ Werte aktualisieren";
+    }, 1500);
+});
