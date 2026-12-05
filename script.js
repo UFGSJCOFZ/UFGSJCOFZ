@@ -187,7 +187,6 @@ async function loadUsers() {
 }
 
 
-
 // Ober- und Unterkategorien laden
 
 async function loadCategories() {
@@ -544,14 +543,18 @@ const expandedCategoryIds = new Set();
 // Merkt sich, welche Oberkategorien im Admin-Bereich geöffnet sind
 const expandedAdminCategoryIds = new Set();
 
+
 // Teilnehmer: Bewertungsoberfläche laden
 async function loadRatings() {
     const ratingList = document.getElementById("rating-list");
     const ratingMessage = document.getElementById("rating-message");
 
-    ratingList.textContent = "Bewertungen werden geladen ...";
+    if (!ratingList.dataset.loaded) {
+        ratingList.textContent = "Bewertungen werden geladen ...";
+    }
     ratingMessage.textContent = "";
 
+    // Angemeldeten Benutzer laden
     const { data: { user }, error: userError } =
         await supabase.auth.getUser();
 
@@ -559,6 +562,48 @@ async function loadRatings() {
         ratingList.textContent = "Du bist nicht angemeldet.";
         return;
     }
+
+    // Einstellung für Durchschnittswerte
+    const averagePrivacyToggle =
+        document.getElementById("hide-averages-until-rated");
+
+    const averageSettingsStatus =
+        document.getElementById("average-settings-status");
+
+    const preferenceKey = `hideAveragesUntilRated_${user.id}`;
+
+    const savedPreference = localStorage.getItem(preferenceKey);
+
+    // Standardmäßig aktiviert
+    averagePrivacyToggle.checked = savedPreference !== "false";
+
+    // Statusanzeige aktualisieren
+    const updateAverageStatus = () => {
+        const isEnabled = averagePrivacyToggle.checked;
+
+        averageSettingsStatus.textContent =
+            isEnabled ? "Aktiv" : "Inaktiv";
+
+        averageSettingsStatus.style.background =
+            isEnabled ? "#e7f7ed" : "#eef1f5";
+
+        averageSettingsStatus.style.color =
+            isEnabled ? "#23834b" : "#64748b";
+    };
+
+    updateAverageStatus();
+
+    // Einstellung ändern
+    averagePrivacyToggle.onchange = async () => {
+        localStorage.setItem(
+            preferenceKey,
+            averagePrivacyToggle.checked ? "true" : "false"
+        );
+
+        updateAverageStatus();
+
+        await loadRatings();
+    };
 
     // Kategorien laden
     const { data: categories, error: categoryError } = await supabase
@@ -607,6 +652,10 @@ async function loadRatings() {
     const subcategoryAverages = {};
     const categoryAverages = {};
 
+    const ownRatedSubcategoryIds = new Set(
+        ratings.map(rating => rating.subcategory_id)
+    );
+
     (averages || []).forEach(result => {
         if (result.level === "subcategory") {
             subcategoryAverages[result.subcategory_id] =
@@ -620,6 +669,7 @@ async function loadRatings() {
     });
 
     ratingList.innerHTML = "";
+    ratingList.dataset.loaded = "true";
 
     if (categories.length === 0) {
         ratingList.textContent = "Es gibt noch keine Kategorien.";
@@ -638,6 +688,7 @@ async function loadRatings() {
         const title = document.createElement("h4");
         title.textContent = category.name;
 
+        // Durchschnitt der Oberkategorie bleibt immer sichtbar
         const categoryAverage = document.createElement("strong");
         categoryAverage.textContent =
             categoryAverages[category.id] !== undefined
@@ -696,10 +747,18 @@ async function loadRatings() {
             // Durchschnitt neben der Eingabe anzeigen
             const average = document.createElement("span");
             average.className = "rating-average";
-            average.textContent =
-                subcategoryAverages[sub.id] !== undefined
-                    ? `Ø ${subcategoryAverages[sub.id].toFixed(2).replace(".", ",")}`
-                    : "Noch keine Bewertungen";
+
+            const showThisAverage =
+                !averagePrivacyToggle.checked ||
+                ownRatedSubcategoryIds.has(sub.id);
+
+            average.textContent = showThisAverage
+                ? (
+                    subcategoryAverages[sub.id] !== undefined
+                        ? `Ø ${subcategoryAverages[sub.id].toFixed(2).replace(".", ",")}`
+                        : "Noch keine Bewertungen"
+                )
+                : "Ø Noch ausgeblendet";
 
             input.addEventListener("change", async () => {
                 const enteredValue = input.value.trim();
