@@ -1,0 +1,925 @@
+
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+// Supabase-Zugangsdaten
+const SUPABASE_URL = "https://suzvtvbnmdanakbrizvf.supabase.co";
+const SUPABASE_KEY = "sb_publishable_BUnspfWRaIm4AES1zAcqEQ_bVdLPwHV";
+
+// Verbindung herstellen
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+
+// Teilnehmerliste laden
+async function loadUsers() {
+    const accountList = document.getElementById("account-list");
+
+    accountList.textContent = "Teilnehmer werden geladen ...";
+
+    const { data, error } = await supabase.functions.invoke(
+        "admin-users",
+        {
+            body: { action: "list_users" }
+        }
+    );
+
+    if (error || !data?.success) {
+        accountList.textContent = "Fehler beim Laden der Teilnehmer.";
+        console.error(error || data?.error);
+        return;
+    }
+
+    accountList.innerHTML = "";
+
+    if (data.users.length === 0) {
+        accountList.textContent = "Noch keine Teilnehmer vorhanden.";
+        return;
+    }
+
+    data.users.forEach(user => {
+        const item = document.createElement("div");
+        item.className = "account-item";
+
+        const username = document.createElement("span");
+        username.textContent = user.username;
+
+        const status = document.createElement("span");
+        status.textContent = user.is_active ? "Aktiv" : "Deaktiviert";
+
+        const manageButton = document.createElement("button");
+        manageButton.textContent = "Verwalten";
+        manageButton.className = "manage-button";
+
+        const options = document.createElement("div");
+        options.className = "account-options";
+        options.hidden = true;
+
+        // Menü öffnen und schließen
+        manageButton.addEventListener("click", () => {
+            options.hidden = !options.hidden;
+            manageButton.textContent = options.hidden
+                ? "Verwalten"
+                : "Schließen";
+        });
+
+        // Aktivieren / Deaktivieren
+        const activeButton = document.createElement("button");
+
+        activeButton.textContent = user.is_active
+            ? "Teilnehmer deaktivieren"
+            : "Teilnehmer aktivieren";
+
+        activeButton.addEventListener("click", async () => {
+            const newStatus = !user.is_active;
+
+            const confirmed = confirm(
+                `Möchtest du "${user.username}" wirklich ${
+                    newStatus ? "aktivieren" : "deaktivieren"
+                }?`
+            );
+
+            if (!confirmed) return;
+
+            activeButton.disabled = true;
+
+            const { data, error } = await supabase.functions.invoke(
+                "admin-users",
+                {
+                    body: {
+                        action: "set_active",
+                        user_id: user.id,
+                        is_active: newStatus
+                    }
+                }
+            );
+
+            if (error || !data?.success) {
+                alert(data?.error || "Status konnte nicht geändert werden.");
+                activeButton.disabled = false;
+                return;
+            }
+
+            await loadUsers();
+        });
+
+        options.appendChild(activeButton);
+
+        // Passwort zurücksetzen
+        const passwordButton = document.createElement("button");
+        passwordButton.textContent = "Passwort zurücksetzen";
+
+        passwordButton.addEventListener("click", async () => {
+            const newPassword = prompt(
+                `Neues Passwort für "${user.username}" eingeben:`
+            );
+
+            if (newPassword === null) return;
+
+            if (newPassword.length < 8 || newPassword.length > 72) {
+                alert("Das Passwort muss zwischen 8 und 72 Zeichen lang sein.");
+                return;
+            }
+
+            const { data, error } = await supabase.functions.invoke(
+                "admin-users",
+                {
+                    body: {
+                        action: "reset_password",
+                        user_id: user.id,
+                        password: newPassword
+                    }
+                }
+            );
+
+            if (error || !data?.success) {
+                alert(data?.error || "Passwort konnte nicht geändert werden.");
+                return;
+            }
+
+            alert("Passwort erfolgreich geändert!");
+        });
+
+        options.appendChild(passwordButton);
+
+        // Teilnehmer löschen
+        const deleteButton = document.createElement("button");
+        deleteButton.textContent = "Teilnehmer löschen";
+
+        deleteButton.addEventListener("click", async () => {
+            const confirmed = confirm(
+                `Möchtest du den Teilnehmer "${user.username}" wirklich endgültig löschen?\n\nAlle zugehörigen Bewertungen werden ebenfalls gelöscht!`
+            );
+
+            if (!confirmed) return;
+
+            deleteButton.disabled = true;
+
+            const { data, error } = await supabase.functions.invoke(
+                "admin-users",
+                {
+                    body: {
+                        action: "delete_user",
+                        user_id: user.id
+                    }
+                }
+            );
+
+            if (error || !data?.success) {
+                alert(data?.error || "Teilnehmer konnte nicht gelöscht werden.");
+                deleteButton.disabled = false;
+                return;
+            }
+
+            alert("Teilnehmer erfolgreich gelöscht!");
+
+            await loadUsers();
+        });
+
+        options.appendChild(deleteButton);
+
+        // Elemente zusammensetzen
+        item.appendChild(username);
+        item.appendChild(status);
+        item.appendChild(manageButton);
+        item.appendChild(options);
+
+        accountList.appendChild(item);
+    });
+}
+
+
+
+// Ober- und Unterkategorien laden
+async function loadCategories() {
+    const categoryList = document.getElementById("category-list");
+
+    const { data: categories, error } = await supabase
+        .from("categories")
+        .select("id, name")
+        .order("id");
+
+    if (error) {
+        categoryList.textContent = "Kategorien konnten nicht geladen werden.";
+        console.error(error);
+        return;
+    }
+
+    const { data: subcategories, error: subError } = await supabase
+        .from("subcategories")
+        .select("id, category_id, name")
+        .order("id");
+
+    if (subError) {
+        categoryList.textContent = "Unterkategorien konnten nicht geladen werden.";
+        console.error(subError);
+        return;
+    }
+
+    // Durchschnittswerte laden
+    const { data: averages, error: averageError } =
+        await supabase.rpc("get_rating_averages");
+
+    if (averageError) {
+        console.error("Durchschnittswerte:", averageError);
+    }
+
+    const categoryAverages = {};
+    const subcategoryAverages = {};
+
+    (averages || []).forEach(result => {
+        if (result.level === "category") {
+            categoryAverages[result.category_id] =
+                Number(result.average_rating);
+        }
+
+        if (result.level === "subcategory") {
+            subcategoryAverages[result.subcategory_id] =
+                Number(result.average_rating);
+        }
+    });
+
+    categoryList.innerHTML = "";
+
+    if (categories.length === 0) {
+        categoryList.textContent = "Noch keine Oberkategorien vorhanden.";
+        return;
+    }
+
+    categories.forEach(category => {
+        // Karte erstellen
+        const card = document.createElement("div");
+        card.className = "category-card";
+
+        // Überschrift und Löschen-Button
+        const headingContainer = document.createElement("div");
+        headingContainer.className = "category-heading";
+
+        const heading = document.createElement("h4");
+        heading.textContent = category.name;
+
+        // Durchschnitt der Oberkategorie
+        const categoryAverage = document.createElement("strong");
+        categoryAverage.className = "admin-category-average";
+        categoryAverage.textContent =
+            categoryAverages[category.id] !== undefined
+                ? `${categoryAverages[category.id].toFixed(2).replace(".", ",")} / 10`
+                : "Noch keine Bewertungen";
+
+        const deleteButton = document.createElement("button");
+        deleteButton.textContent = "Löschen";
+        deleteButton.className = "delete-button";
+
+        deleteButton.addEventListener("click", async () => {
+            const confirmed = confirm(
+                `Möchtest du die Oberkategorie "${category.name}" wirklich löschen?\n\nAlle dazugehörigen Unterkategorien und Bewertungen werden ebenfalls gelöscht!`
+            );
+
+            if (!confirmed) return;
+
+            deleteButton.disabled = true;
+
+            const { error } = await supabase
+                .from("categories")
+                .delete()
+                .eq("id", category.id);
+
+            if (error) {
+                alert("Fehler beim Löschen.");
+                console.error(error);
+                deleteButton.disabled = false;
+                return;
+            }
+
+            await loadCategories();
+        });
+
+        headingContainer.appendChild(heading);
+        headingContainer.appendChild(categoryAverage);
+        headingContainer.appendChild(deleteButton);
+        card.appendChild(headingContainer);
+
+        // Unterkategorien anzeigen
+        const subcategoryList = document.createElement("div");
+        subcategoryList.className = "subcategory-list";
+
+        const matchingSubcategories = subcategories.filter(
+            sub => sub.category_id === category.id
+        );
+
+        if (matchingSubcategories.length === 0) {
+            subcategoryList.textContent = "Noch keine Unterkategorien.";
+        } else {
+            matchingSubcategories.forEach(sub => {
+                const item = document.createElement("div");
+                item.className = "subcategory-item";
+
+                const name = document.createElement("span");
+                name.textContent = sub.name;
+
+                // Durchschnitt der Unterkategorie
+                const subAverage = document.createElement("strong");
+                subAverage.className = "admin-subcategory-average";
+                subAverage.textContent =
+                    subcategoryAverages[sub.id] !== undefined
+                        ? `${subcategoryAverages[sub.id].toFixed(2).replace(".", ",")} / 10`
+                        : "Noch keine Bewertungen";
+
+                const deleteButton = document.createElement("button");
+                deleteButton.textContent = "Löschen";
+                deleteButton.className = "delete-button";
+
+                deleteButton.addEventListener("click", async () => {
+                    const confirmed = confirm(
+                        `Möchtest du die Unterkategorie "${sub.name}" wirklich löschen?\n\nAlle dazugehörigen Bewertungen werden ebenfalls gelöscht!`
+                    );
+
+                    if (!confirmed) return;
+
+                    deleteButton.disabled = true;
+
+                    const { error } = await supabase
+                        .from("subcategories")
+                        .delete()
+                        .eq("id", sub.id);
+
+                    if (error) {
+                        alert("Fehler beim Löschen.");
+                        console.error(error);
+                        deleteButton.disabled = false;
+                        return;
+                    }
+
+                    await loadCategories();
+                });
+
+                item.appendChild(name);
+                item.appendChild(subAverage);
+                item.appendChild(deleteButton);
+
+                subcategoryList.appendChild(item);
+            });
+        }
+
+        card.appendChild(subcategoryList);
+
+        // Eingabe für neue Unterkategorie
+        const input = document.createElement("input");
+        input.type = "text";
+        input.placeholder = "Neue Unterkategorie";
+
+        const button = document.createElement("button");
+        button.textContent = "Hinzufügen";
+
+        const message = document.createElement("p");
+
+        button.addEventListener("click", async () => {
+            const name = input.value.trim();
+
+            if (!name) {
+                message.textContent = "Bitte einen Namen eingeben.";
+                return;
+            }
+
+            button.disabled = true;
+            message.textContent = "Wird gespeichert ...";
+
+            const { error } = await supabase
+                .from("subcategories")
+                .insert({
+                    category_id: category.id,
+                    name: name
+                });
+
+            button.disabled = false;
+
+            if (error) {
+                message.textContent = error.code === "23505"
+                    ? "Diese Unterkategorie existiert bereits."
+                    : "Fehler beim Speichern.";
+
+                console.error(error);
+                return;
+            }
+
+            await loadCategories();
+        });
+
+        card.appendChild(input);
+        card.appendChild(button);
+        card.appendChild(message);
+
+        categoryList.appendChild(card);
+    });
+}
+
+// Merkt sich, welche Oberkategorien geöffnet sind
+const expandedCategoryIds = new Set();
+
+// Teilnehmer: Bewertungsoberfläche laden
+async function loadRatings() {
+    const ratingList = document.getElementById("rating-list");
+    const ratingMessage = document.getElementById("rating-message");
+
+    ratingList.textContent = "Bewertungen werden geladen ...";
+    ratingMessage.textContent = "";
+
+    const { data: { user }, error: userError } =
+        await supabase.auth.getUser();
+
+    if (userError || !user) {
+        ratingList.textContent = "Du bist nicht angemeldet.";
+        return;
+    }
+
+    // Kategorien laden
+    const { data: categories, error: categoryError } = await supabase
+        .from("categories")
+        .select("id, name")
+        .order("id");
+
+    if (categoryError) {
+        ratingList.textContent = "Kategorien konnten nicht geladen werden.";
+        console.error(categoryError);
+        return;
+    }
+
+    // Unterkategorien laden
+    const { data: subcategories, error: subError } = await supabase
+        .from("subcategories")
+        .select("id, category_id, name")
+        .order("id");
+
+    if (subError) {
+        ratingList.textContent = "Unterkategorien konnten nicht geladen werden.";
+        console.error(subError);
+        return;
+    }
+
+    // Eigene Bewertungen laden
+    const { data: ratings, error: ratingError } = await supabase
+        .from("ratings")
+        .select("subcategory_id, rating")
+        .eq("user_id", user.id);
+
+    if (ratingError) {
+        ratingList.textContent = "Bewertungen konnten nicht geladen werden.";
+        console.error(ratingError);
+        return;
+    }
+
+    // Durchschnittswerte aller Teilnehmer laden
+    const { data: averages, error: averageError } =
+        await supabase.rpc("get_rating_averages");
+
+    if (averageError) {
+        console.error(averageError);
+    }
+
+    const subcategoryAverages = {};
+    const categoryAverages = {};
+
+    (averages || []).forEach(result => {
+        if (result.level === "subcategory") {
+            subcategoryAverages[result.subcategory_id] =
+                Number(result.average_rating);
+        }
+
+        if (result.level === "category") {
+            categoryAverages[result.category_id] =
+                Number(result.average_rating);
+        }
+    });
+
+    ratingList.innerHTML = "";
+
+    if (categories.length === 0) {
+        ratingList.textContent = "Es gibt noch keine Kategorien.";
+        return;
+    }
+
+    categories.forEach(category => {
+        const card = document.createElement("div");
+        card.className = "category-card";
+
+        // Aufklappbarer Bereich für die Unterkategorien
+        const heading = document.createElement("div");
+        heading.className = "category-heading";
+        heading.style.cursor = "pointer";
+
+        const title = document.createElement("h4");
+        title.textContent = category.name;
+
+        const categoryAverage = document.createElement("strong");
+        categoryAverage.textContent =
+            categoryAverages[category.id] !== undefined
+                ? `${categoryAverages[category.id].toFixed(2).replace(".", ",")} / 10`
+                : "Noch keine Bewertungen";
+
+        const arrow = document.createElement("span");
+        arrow.textContent = expandedCategoryIds.has(category.id) ? "▼" : "▶";
+        arrow.className = "category-toggle-arrow";
+
+        heading.appendChild(title);
+        heading.appendChild(categoryAverage);
+        heading.appendChild(arrow);
+
+        card.appendChild(heading);
+
+        // Container für alle Unterkategorien
+        const subcategoryContainer = document.createElement("div");
+        subcategoryContainer.className = "subcategory-container";
+        subcategoryContainer.hidden = !expandedCategoryIds.has(category.id);
+
+        const matchingSubcategories = subcategories.filter(
+            sub => sub.category_id === category.id
+        );
+
+        if (matchingSubcategories.length === 0) {
+            const empty = document.createElement("p");
+            empty.textContent = "Noch keine Unterkategorien vorhanden.";
+            subcategoryContainer.appendChild(empty);
+        }
+
+        matchingSubcategories.forEach(sub => {
+            const item = document.createElement("div");
+            item.className = "rating-row";
+
+            const name = document.createElement("span");
+            name.className = "rating-name";
+            name.textContent = sub.name;
+
+            const input = document.createElement("input");
+            input.type = "number";
+            input.min = "1";
+            input.max = "10";
+            input.step = "0.01";
+            input.placeholder = "1–10";
+            input.className = "rating-input";
+
+            const existingRating = ratings.find(
+                rating => rating.subcategory_id === sub.id
+            );
+
+            if (existingRating) {
+                input.value = existingRating.rating;
+            }
+
+            // Durchschnitt neben der Eingabe anzeigen
+            const average = document.createElement("span");
+            average.className = "rating-average";
+            average.textContent =
+                subcategoryAverages[sub.id] !== undefined
+                    ? `Ø ${subcategoryAverages[sub.id].toFixed(2).replace(".", ",")}`
+                    : "Noch keine Bewertungen";
+
+            input.addEventListener("change", async () => {
+                const enteredValue = input.value.trim();
+
+                input.disabled = true;
+                ratingMessage.textContent = "Wird gespeichert ...";
+
+                // Wenn das Feld geleert wurde: Bewertung löschen
+                if (enteredValue === "") {
+                    const { error } = await supabase
+                        .from("ratings")
+                        .delete()
+                        .eq("user_id", user.id)
+                        .eq("subcategory_id", sub.id);
+
+                    input.disabled = false;
+
+                    if (error) {
+                        ratingMessage.textContent =
+                            "Die Bewertung konnte nicht gelöscht werden.";
+                        console.error(error);
+                        return;
+                    }
+
+                    await loadRatings();
+                    ratingMessage.textContent = "Bewertung gelöscht.";
+                    return;
+                }
+
+                const value = Number(enteredValue.replace(",", "."));
+
+                if (
+                    !Number.isFinite(value) ||
+                    value < 1 ||
+                    value > 10
+                ) {
+                    input.disabled = false;
+                    ratingMessage.textContent =
+                        "Bitte gib eine Zahl zwischen 1 und 10 ein.";
+                    return;
+                }
+
+                // Bewertung speichern oder aktualisieren
+                const { error } = await supabase
+                    .from("ratings")
+                    .upsert(
+                        {
+                            user_id: user.id,
+                            subcategory_id: sub.id,
+                            rating: value
+                        },
+                        {
+                            onConflict: "user_id,subcategory_id"
+                        }
+                    );
+
+                input.disabled = false;
+
+                if (error) {
+                    ratingMessage.textContent =
+                        "Fehler beim Speichern der Bewertung.";
+                    console.error(error);
+                    return;
+                }
+
+                await loadRatings();
+                ratingMessage.textContent = "Bewertung gespeichert.";
+            });
+
+            item.appendChild(name);
+            item.appendChild(input);
+            item.appendChild(average);
+
+            subcategoryContainer.appendChild(item);
+        });
+
+        // Klick auf die Überschrift klappt den Bereich auf oder zu
+        heading.addEventListener("click", () => {
+            if (expandedCategoryIds.has(category.id)) {
+                expandedCategoryIds.delete(category.id);
+            } else {
+                expandedCategoryIds.add(category.id);
+            }
+
+            subcategoryContainer.hidden =
+                !expandedCategoryIds.has(category.id);
+
+            arrow.textContent =
+                expandedCategoryIds.has(category.id) ? "▼" : "▶";
+        });
+
+        card.appendChild(subcategoryContainer);
+        ratingList.appendChild(card);
+    });
+
+    if (averageError) {
+        ratingMessage.textContent =
+            "Bewertungen geladen, aber Durchschnittswerte konnten nicht geladen werden.";
+    }
+}
+
+
+// Neue Oberkategorie hinzufügen
+const addCategoryButton = document.getElementById("add-category-button");
+
+addCategoryButton.addEventListener("click", async () => {
+    const input = document.getElementById("new-category-name");
+    const message = document.getElementById("category-message");
+
+    const categoryName = input.value.trim();
+
+    if (!categoryName) {
+        message.textContent = "Bitte gib einen Namen ein.";
+        return;
+    }
+
+    message.textContent = "Wird gespeichert ...";
+
+    const { error } = await supabase
+        .from("categories")
+        .insert({ name: categoryName });
+
+    if (error) {
+        if (error.code === "23505") {
+            message.textContent = "Diese Oberkategorie gibt es bereits.";
+        } else {
+            message.textContent = "Fehler beim Speichern.";
+            console.error(error);
+        }
+        return;
+    }
+
+    input.value = "";
+    message.textContent = "Oberkategorie erfolgreich hinzugefügt!";
+
+    await loadCategories();
+});
+
+
+// Login
+const loginForm = document.getElementById("login-form");
+const loginMessage = document.getElementById("login-message");
+
+loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const username = document
+        .getElementById("username")
+        .value.trim()
+        .toLowerCase();
+
+    const password = document
+        .getElementById("password")
+        .value;
+
+    loginMessage.textContent = "Anmeldung läuft ...";
+
+    // E-Mail-Adresse für Teilnehmer automatisch erzeugen.
+    // Admins können weiterhin ihre normale E-Mail-Adresse verwenden.
+    const email = username.includes("@")
+        ? username
+        : `${username}@users.umfragenapp.example.com`;
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+        email: email,
+        password: password
+    });
+
+    if (error) {
+        loginMessage.textContent = "Benutzername oder Passwort falsch.";
+        return;
+    }
+
+    // Benutzerprofil überprüfen
+    const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("username, role, is_active")
+        .eq("id", data.user.id)
+        .single();
+
+    if (profileError || !profile || !profile.is_active) {
+        await supabase.auth.signOut();
+        loginMessage.textContent = "Dieses Konto ist nicht verfügbar.";
+        return;
+    }
+
+    // Login-Bereich ausblenden
+    document.querySelector(".login-container").hidden = true;
+
+    // Dashboard anzeigen
+    document.getElementById("dashboard").hidden = false;
+
+    // Begrüßung anzeigen
+    document.getElementById("welcome-message").textContent =
+        `Willkommen, ${profile.username}!`;
+    document.getElementById("dashboard-subtitle").textContent =
+    profile.role === "admin"
+        ? "Verwaltungsübersicht"
+        : "Teilnehmerbereich";
+
+    // Passenden Bereich anzeigen
+    if (profile.role === "admin") {
+        document.getElementById("admin-dashboard").hidden = false;
+        await loadCategories();
+        await loadUsers();
+    } else {
+        document.getElementById("user-dashboard").hidden = false;
+        await loadRatings();
+    }
+});
+
+// Neuen Teilnehmer erstellen
+document.getElementById("create-user-button")
+    .addEventListener("click", async () => {
+
+        const usernameInput = document.getElementById("new-username");
+        const passwordInput = document.getElementById("new-password");
+        const message = document.getElementById("account-message");
+
+        const username = usernameInput.value.trim();
+        const password = passwordInput.value;
+
+        if (!username || !password) {
+            message.textContent = "Bitte beide Felder ausfüllen.";
+            return;
+        }
+
+        message.textContent = "Konto wird erstellt ...";
+
+        const { data, error } = await supabase.functions.invoke(
+            "admin-users",
+            {
+                body: {
+                    action: "create_user",
+                    username: username,
+                    password: password
+                }
+            }
+        );
+
+        if (error || !data?.success) {
+            message.textContent =
+                data?.error || "Fehler beim Erstellen des Kontos.";
+            return;
+        }
+
+        message.textContent = "Teilnehmer erfolgreich erstellt!";
+
+        usernameInput.value = "";
+        passwordInput.value = "";
+
+        await loadUsers();
+    });
+
+// Abmelden
+const logoutButton = document.getElementById("logout-button");
+
+logoutButton.addEventListener("click", async () => {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+        alert("Abmelden fehlgeschlagen.");
+        return;
+    }
+
+    window.location.reload();
+});
+
+
+// Passwort ändern: Formular öffnen und schließen
+const changePasswordButton = document.getElementById("change-password-button");
+const cancelPasswordButton = document.getElementById("cancel-password-button");
+const passwordSection = document.getElementById("password-section");
+const passwordForm = document.getElementById("password-form");
+const passwordMessage = document.getElementById("password-message");
+
+changePasswordButton.addEventListener("click", () => {
+    passwordSection.hidden = !passwordSection.hidden;
+    passwordMessage.textContent = "";
+});
+
+cancelPasswordButton.addEventListener("click", () => {
+    passwordSection.hidden = true;
+    passwordForm.reset();
+    passwordMessage.textContent = "";
+});
+
+// Passwortänderung verarbeiten
+passwordForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const oldPassword = document.getElementById("old-password").value;
+    const newPassword = document.getElementById("new-password").value;
+    const repeatPassword = document.getElementById("repeat-password").value;
+
+    passwordMessage.textContent = "";
+
+    // Neues Passwort überprüfen
+    if (newPassword.length < 8) {
+        passwordMessage.textContent =
+            "Das neue Passwort muss mindestens 8 Zeichen lang sein.";
+        return;
+    }
+
+    if (newPassword !== repeatPassword) {
+        passwordMessage.textContent =
+            "Die beiden neuen Passwörter stimmen nicht überein.";
+        return;
+    }
+
+    passwordMessage.textContent = "Altes Passwort wird überprüft ...";
+
+    // Aktuell angemeldeten Benutzer abrufen
+    const { data: { user }, error: userError } =
+        await supabase.auth.getUser();
+
+    if (userError || !user || !user.email) {
+        passwordMessage.textContent =
+            "Dein Benutzerkonto konnte nicht gefunden werden.";
+        return;
+    }
+
+    // Altes Passwort durch erneute Anmeldung überprüfen
+    const { error: loginError } =
+        await supabase.auth.signInWithPassword({
+            email: user.email,
+            password: oldPassword
+        });
+
+    if (loginError) {
+        passwordMessage.textContent =
+            "Das alte Passwort ist nicht richtig.";
+        return;
+    }
+
+    // Neues Passwort speichern
+    const { error: updateError } =
+        await supabase.auth.updateUser({
+            password: newPassword
+        });
+
+    if (updateError) {
+        passwordMessage.textContent =
+            "Das neue Passwort konnte nicht gespeichert werden.";
+        console.error(updateError);
+        return;
+    }
+
+    passwordMessage.textContent =
+        "Dein Passwort wurde erfolgreich geändert!";
+
+    passwordForm.reset();
+});

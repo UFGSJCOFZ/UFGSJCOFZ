@@ -1,0 +1,276 @@
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Umfragen-App</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <!-- Login -->
+    <main class="login-container">
+        <div class="login-logo">U</div>
+        <h1>Umfragen-App</h1>
+        <p class="subtitle">Melde dich an, um fortzufahren.</p>
+
+        <form id="login-form">
+            <label for="username">Benutzername</label>
+            <input
+                type="text"
+                id="username"
+                placeholder="Benutzername"
+                required
+            >
+
+            <label for="password">Passwort</label>
+            <input
+                type="password"
+                id="password"
+                placeholder="Passwort"
+                required
+            >
+
+            <button type="submit">Anmelden</button>
+            <p id="login-message"></p>
+        </form>
+    </main>
+
+
+    <!-- Dashboard -->
+    <main id="dashboard" class="dashboard" hidden>
+
+        <!-- Kopfbereich -->
+        <header class="dashboard-header">
+            <div class="header-brand">
+                <div class="header-logo">U</div>
+                <div>
+                    <h1>Umfragen-App</h1>
+                    <p id="dashboard-subtitle"></p>
+                </div>
+            </div>
+
+            <div class="header-user">
+                <p id="welcome-message"></p>
+
+                <button id="change-password-button" class="logout-button">
+                    Passwort ändern
+                </button>
+
+                <button id="logout-button" class="logout-button">
+                    Abmelden
+                </button>
+            </div>
+        </header>
+
+
+        <!-- Passwort ändern -->
+        <section id="password-section" class="password-section" hidden>
+            <h3>Passwort ändern</h3>
+
+            <form id="password-form">
+                <label for="old-password">Altes Passwort</label>
+                <input
+                    type="password"
+                    id="old-password"
+                    required
+                    placeholder="Altes Passwort eingeben"
+                >
+
+                <label for="new-password">Neues Passwort</label>
+                <input
+                    type="password"
+                    id="new-password"
+                    required
+                    minlength="8"
+                    placeholder="Neues Passwort eingeben"
+                >
+
+                <label for="repeat-password">Neues Passwort wiederholen</label>
+                <input
+                    type="password"
+                    id="repeat-password"
+                    required
+                    minlength="8"
+                    placeholder="Neues Passwort wiederholen"
+                >
+
+                <button type="submit">Passwort speichern</button>
+                <button type="button" id="cancel-password-button">
+                    Abbrechen
+                </button>
+
+                <p id="password-message"></p>
+            </form>
+        </section>
+
+
+        <!-- Admin-Bereich -->
+        <section id="admin-dashboard" hidden>
+
+            <div class="page-intro">
+                <span class="eyebrow">ADMINISTRATION</span>
+                <h2>Admin-Bereich</h2>
+                <p>Verwalte Teilnehmer und die Struktur deiner Umfrage.</p>
+            </div>
+
+
+            <!-- Accountverwaltung -->
+            <section class="content-section">
+
+                <div class="section-heading">
+                    <div>
+                        <span class="section-number">01</span>
+                        <h3>Accountverwaltung</h3>
+                        <p>Erstelle und verwalte die Teilnehmerkonten.</p>
+                    </div>
+                </div>
+
+                <div class="account-management">
+
+                    <!-- Teilnehmer erstellen -->
+                    <div class="panel create-account">
+                        <div class="panel-heading">
+                            <div class="panel-icon">+</div>
+                            <div>
+                                <h4>Neuen Teilnehmer erstellen</h4>
+                                <p>Lege einen neuen Zugang an.</p>
+                            </div>
+                        </div>
+
+                        <label for="new-username">Benutzername</label>
+                        <input
+                            type="text"
+                            id="new-username"
+                            placeholder="z. B. teilnehmer01"
+                        >
+
+                        <label for="new-password">Passwort</label>
+                        <input
+                            type="password"
+                            id="new-password"
+                            placeholder="Mindestens 8 Zeichen"
+                        >
+
+                        <button id="create-user-button" class="primary-button">
+                            Teilnehmer erstellen
+                        </button>
+
+                        <p id="account-message" class="message"></p>
+                    </div>
+
+
+                    <!-- Teilnehmerliste -->
+                    <div class="panel user-list">
+                        <div class="panel-heading">
+                            <div class="panel-icon">≡</div>
+                            <div>
+                                <h4>Vorhandene Teilnehmer</h4>
+                                <p>Übersicht aller Teilnehmerkonten.</p>
+                            </div>
+                        </div>
+
+                        <div id="account-list">
+                            Teilnehmer werden geladen ...
+                        </div>
+
+                        <button
+                            id="refresh-users-button"
+                            class="secondary-button"
+                        >
+                            Liste aktualisieren
+                        </button>
+                    </div>
+
+                </div>
+            </section>
+
+
+            <!-- Kategorienverwaltung -->
+            <section class="content-section">
+
+                <div class="section-heading">
+                    <div>
+                        <span class="section-number">02</span>
+                        <h3>Kategorienverwaltung</h3>
+                        <p>Strukturiere deine Umfrage mit Ober- und Unterkategorien.</p>
+                    </div>
+                </div>
+
+                <div class="panel category-panel">
+
+                    <div class="panel-heading">
+                        <div class="panel-icon">▤</div>
+                        <div>
+                            <h4>Oberkategorien</h4>
+                            <p>Verwalte die Hauptbereiche deiner Umfrage.</p>
+                        </div>
+                    </div>
+
+                    <div id="category-list">
+                        Kategorien werden geladen ...
+                    </div>
+
+                    <div class="add-category">
+                        <label for="new-category-name">
+                            Neue Oberkategorie
+                        </label>
+
+                        <div class="add-category-controls">
+                            <input
+                                type="text"
+                                id="new-category-name"
+                                placeholder="Name der Oberkategorie"
+                            >
+
+                            <button
+                                id="add-category-button"
+                                class="primary-button"
+                            >
+                                Hinzufügen
+                            </button>
+                        </div>
+
+                        <p id="category-message" class="message"></p>
+                    </div>
+
+                </div>
+            </section>
+        </section>
+
+
+        
+        <!-- Teilnehmerbereich -->
+        <section id="user-dashboard" hidden>
+            <div class="page-intro">
+                <span class="eyebrow">TEILNEHMERBEREICH</span>
+                <h2>Meine Umfrage</h2>
+                <p>Bewerte die einzelnen Unterkategorien von 1 bis 10.</p>
+            </div>
+
+            <section class="content-section">
+                <div class="panel">
+                    <div class="panel-heading">
+                        <div class="panel-icon">✎</div>
+                        <div>
+                            <h4>Meine Bewertungen</h4>
+                            <p>Du kannst deine Bewertungen jederzeit ändern.</p>
+                        </div>
+                    </div>
+
+                    <div id="rating-list">
+                        Bewertungen werden geladen ...
+                    </div>
+
+                    <p id="rating-message" class="message"></p>
+                </div>
+            </section>
+        </section>
+
+
+    </main>
+
+    <script type="module" src="script.js"></script>
+</body>
+</html>
